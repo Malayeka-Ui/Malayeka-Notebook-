@@ -226,7 +226,7 @@ def groq_stream(
 
 
 # ==============================================================================
-# Multi-Source Ingestion Parsers
+# Multi-Source Ingestion Parsers (PDF, DOCX, TXT, Web URL, YouTube, Pasted Text)
 # ==============================================================================
 def add_source(title: str, source_type: str, content: str) -> None:
     cleaned = re.sub(r"\n{3,}", "\n\n", content.strip())
@@ -353,7 +353,142 @@ def generate_tts_audio(script_text: str):
 
 
 # ==============================================================================
-# Sidebar
+# Reusable Source Uploader UI (Used in both Sidebar and Sources Tab)
+# ==============================================================================
+def render_source_uploader(prefix: str, compact: bool = False) -> None:
+    options = [
+        "📄 Files (PDF, DOCX, TXT)",
+        "🌐 Web URL",
+        "▶️ YouTube",
+        "📝 Paste Text",
+    ]
+    if compact:
+        src_mode = st.selectbox(
+            "Source Type",
+            options,
+            key=f"{prefix}_src_mode",
+            label_visibility="collapsed",
+        )
+    else:
+        src_mode = st.radio(
+            "Source Type",
+            options,
+            horizontal=True,
+            key=f"{prefix}_src_mode",
+            label_visibility="collapsed",
+        )
+
+    if src_mode == "📄 Files (PDF, DOCX, TXT)":
+        uploaded_files = st.file_uploader(
+            "Upload PDF, DOCX, TXT, or MD files",
+            type=["pdf", "docx", "txt", "md"],
+            accept_multiple_files=True,
+            key=f"{prefix}_file_uploader",
+        )
+        if st.button(
+            "📥 Add Uploaded Files",
+            type="primary",
+            use_container_width=True,
+            disabled=not uploaded_files,
+            key=f"{prefix}_btn_files",
+        ):
+            added = 0
+            for uf in uploaded_files:
+                try:
+                    raw_bytes = uf.read()
+                    ext = uf.name.lower().rsplit(".", 1)[-1]
+                    if ext == "pdf":
+                        text = extract_pdf(raw_bytes)
+                        stype = "PDF"
+                    elif ext == "docx":
+                        text = extract_docx(raw_bytes)
+                        stype = "DOCX"
+                    else:
+                        text = extract_txt(raw_bytes)
+                        stype = "TXT"
+                    add_source(uf.name, stype, text)
+                    added += 1
+                except Exception as e:
+                    st.error(f"Failed to parse `{uf.name}`: {e}")
+            if added:
+                st.toast(f"Added {added} file(s)!", icon="✅")
+                st.rerun()
+
+    elif src_mode == "🌐 Web URL":
+        web_url = st.text_input(
+            "Article or Webpage URL",
+            placeholder="https://example.com/article",
+            key=f"{prefix}_web_url",
+        )
+        if st.button(
+            "🌐 Fetch & Add URL",
+            type="primary",
+            use_container_width=True,
+            disabled=not web_url.strip(),
+            key=f"{prefix}_btn_web",
+        ):
+            with st.spinner("Scraping webpage text..."):
+                try:
+                    title, text = extract_web_url(web_url.strip())
+                    add_source(title, "WEB", text)
+                    st.toast(f"Added: {title}", icon="🌐")
+                    st.rerun()
+                except Exception as e:
+                    st.error(f"Could not fetch URL: {e}")
+
+    elif src_mode == "▶️ YouTube":
+        yt_url = st.text_input(
+            "YouTube Video URL or ID",
+            placeholder="https://www.youtube.com/watch?v=...",
+            key=f"{prefix}_yt_url",
+        )
+        if st.button(
+            "▶️ Fetch Transcript",
+            type="primary",
+            use_container_width=True,
+            disabled=not yt_url.strip(),
+            key=f"{prefix}_btn_yt",
+        ):
+            with st.spinner("Fetching YouTube transcript..."):
+                try:
+                    title, text = extract_youtube_transcript(yt_url.strip())
+                    add_source(title, "YOUTUBE", text)
+                    st.toast(f"Added: {title}", icon="▶️")
+                    st.rerun()
+                except Exception as e:
+                    st.error(
+                        f"Could not fetch transcript (ensure captions are enabled): {e}"
+                    )
+
+    elif src_mode == "📝 Paste Text":
+        paste_title = st.text_input(
+            "Note Title",
+            placeholder="Meeting Notes / Excerpt",
+            key=f"{prefix}_paste_title",
+        )
+        paste_body = st.text_area(
+            "Paste your text here",
+            height=140 if compact else 220,
+            placeholder="Paste articles, notes, or transcripts...",
+            key=f"{prefix}_paste_body",
+        )
+        if st.button(
+            "📝 Add Pasted Text",
+            type="primary",
+            use_container_width=True,
+            disabled=not paste_body.strip(),
+            key=f"{prefix}_btn_paste",
+        ):
+            try:
+                add_source(paste_title or "Pasted Note", "TEXT", paste_body)
+                st.toast("Added text source!", icon="📝")
+                st.rerun()
+            except Exception as e:
+                st.error(str(e))
+
+
+# ==============================================================================
+# Sidebar (Always-accessible Add Sources + Model Controls)
 # ==============================================================================
 with st.sidebar:
     st.markdown("### 📓 Note AI")
@@ -366,13 +501,22 @@ with st.sidebar:
         placeholder="Name your notebook...",
     )
 
-    st.divider()
-
     client_ready = get_groq_client() is not None
     if client_ready:
         st.success(f"Connected: `{MODEL_ID}`", icon="✅")
     else:
         st.error("Missing `GROQ_API_KEY` in Streamlit Secrets", icon="🔑")
+
+    st.divider()
+
+    # Quick Add Sources right in the sidebar
+    with st.expander(
+        "➕ Add Sources (PDF, DOCX, URL, YouTube)",
+        expanded=(len(st.session_state.sources) == 0),
+    ):
+        render_source_uploader(prefix="sb", compact=True)
+
+    st.divider()
 
     active_sources = get_active_sources()
     total_words = sum(s["words"] for s in active_sources)
@@ -451,7 +595,7 @@ with tab_chat:
     ):
         if not active_sources:
             st.info(
-                "Add at least one source in the **📚 Sources** tab to generate a Notebook Guide and chat with your knowledge base."
+                "👈 Upload a **PDF, DOCX, TXT, Web URL, YouTube link, or pasted text** using the **➕ Add Sources** panel in the left sidebar (or in the **📚 Sources** tab) to get started."
             )
         else:
             col_g1, col_g2 = st.columns([4, 1])
@@ -469,112 +613,4 @@ with tab_chat:
             if gen_guide:
                 with st.spinner("Synthesizing Notebook Guide..."):
                     ctx = build_sources_context(active_sources)
-                    prompt = (
-                        "You are Note AI, an expert research assistant. Based ONLY on the provided sources, return a valid JSON object with two keys:\n"
-                        '1. "summary": A crisp 1-paragraph executive overview (4-5 sentences) synthesizing the main themes across all sources with [Source N] citations.\n'
-                        '2. "questions": A JSON array of exactly 4 insightful, specific follow-up questions a researcher should ask next.\n\n'
-                        "Return ONLY valid JSON without markdown code fences.\n\n"
-                        f"SOURCES:\n{ctx}"
-                    )
-                    raw = ""
-                    try:
-                        raw = groq_complete(
-                            [{"role": "user", "content": prompt}],
-                            temperature=0.3,
-                            max_tokens=1024,
-                            reasoning_effort="low",
-                        )
-                        cleaned_json = re.sub(
-                            r"^```(?:json)?|```$", "", raw.strip(), flags=re.MULTILINE
-                        ).strip()
-                        parsed = json.loads(cleaned_json)
-                        st.session_state.guide_summary = parsed.get("summary", raw)
-                        st.session_state.suggested_questions = parsed.get(
-                            "questions", []
-                        )[:4]
-                    except Exception:
-                        st.session_state.guide_summary = (
-                            raw if raw else "Could not generate summary."
-                        )
-                        st.session_state.suggested_questions = []
-
-            if st.session_state.guide_summary:
-                st.markdown(st.session_state.guide_summary)
-
-            if st.session_state.suggested_questions:
-                st.markdown("**Suggested Questions:**")
-                q_cols = st.columns(2)
-                for idx, q in enumerate(st.session_state.suggested_questions):
-                    if q_cols[idx % 2].button(
-                        f"💡 {q}", key=f"sug_q_{idx}", use_container_width=True
-                    ):
-                        st.session_state.pending_prompt = q
-                        st.rerun()
-
-    st.markdown("---")
-
-    for idx, msg in enumerate(st.session_state.messages):
-        with st.chat_message(msg["role"]):
-            st.markdown(msg["content"])
-            if msg["role"] == "assistant":
-                if st.button("📌 Save to Studio Notes", key=f"save_msg_{idx}"):
-                    st.session_state.studio_artifacts.insert(
-                        0,
-                        {
-                            "id": str(uuid.uuid4())[:8],
-                            "kind": "Saved Note",
-                            "title": f"Chat Note ({datetime.now().strftime('%H:%M')})",
-                            "content": msg["content"],
-                            "created_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
-                            "audio_bytes": None,
-                        },
-                    )
-                    st.toast("Saved response to Studio!", icon="📌")
-
-    user_input = st.chat_input(
-        "Ask anything about your active sources...",
-        disabled=not (client_ready and active_sources),
-    )
-
-    if st.session_state.pending_prompt:
-        user_input = st.session_state.pending_prompt
-        st.session_state.pending_prompt = None
-
-    if user_input:
-        st.session_state.messages.append({"role": "user", "content": user_input})
-        with st.chat_message("user"):
-            st.markdown(user_input)
-
-        with st.chat_message("assistant"):
-            ctx = build_sources_context(active_sources)
-            system_prompt = (
-                "You are Note AI, a rigorous research assistant inspired by Google NotebookLM.\n"
-                "Rules:\n"
-                "1. Answer strictly using the provided SOURCES below.\n"
-                "2. Cite supporting facts inline using [Source 1], [Source 2], etc., matching the source headers.\n"
-                "3. If the sources do not contain the answer, clearly state what is missing instead of inventing facts.\n"
-                "4. Format answers clearly with bullet points, bold key terms, or tables when helpful.\n\n"
-                f"SOURCES:\n{ctx}"
-            )
-            history = [{"role": "system", "content": system_prompt}]
-            for m in st.session_state.messages[-8:]:
-                history.append({"role": m["role"], "content": m["content"]})
-
-            try:
-                response_text = st.write_stream(
-                    groq_stream(
-                        history,
-                        temperature=temperature,
-                        max_tokens=4096,
-                        reasoning_effort=reasoning_effort,
-                    )
-                )
-                st.session_state.messages.append(
-                    {"role": "assistant", "content": response_text}
-                )
-            except Exception as e:
-                st.error(f"Groq API error: {e}")
-
-
-# ==============================================================================
-# TAB 2: STUDIO
+ 
