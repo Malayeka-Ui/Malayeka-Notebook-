@@ -11,7 +11,13 @@ from bs4 import BeautifulSoup
 from docx import Document
 from groq import Groq
 from pypdf import PdfReader
-from youtube_transcript_api import YouTubeTranscriptApi
+
+try:
+    from youtube_transcript_api import YouTubeTranscriptApi
+
+    YT_AVAILABLE = True
+except ImportError:
+    YT_AVAILABLE = False
 
 try:
     from gtts import gTTS
@@ -21,10 +27,10 @@ except ImportError:
     GTTS_AVAILABLE = False
 
 # ==============================================================================
-# Configuration & Styling
+# Page Config & Styling
 # ==============================================================================
 MODEL_ID = "openai/gpt-oss-20b"
-MAX_CONTEXT_CHARS = 280_000  # Fits comfortably within the 131K token window
+MAX_CONTEXT_CHARS = 240_000
 
 st.set_page_config(
     page_title="Note AI — Intelligent Research Notebook",
@@ -33,103 +39,93 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-CUSTOM_CSS = """
-<style>
-    .block-container {
-        padding-top: 1.5rem;
-        padding-bottom: 2.5rem;
-        max-width: 1320px;
-    }
-
-    .note-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 1rem 1.4rem;
-        border-radius: 14px;
-        background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
-        color: #f8fafc;
-        margin-bottom: 1.2rem;
-        border: 1px solid rgba(148, 163, 184, 0.2);
-    }
-    .note-header h1 {
-        margin: 0;
-        font-size: 1.55rem;
-        font-weight: 700;
-        letter-spacing: -0.02em;
-        color: #ffffff;
-    }
-    .note-header p {
-        margin: 0.15rem 0 0 0;
-        font-size: 0.88rem;
-        color: #cbd5e1;
-    }
-    .model-pill {
-        background: rgba(56, 189, 248, 0.15);
-        color: #7dd3fc;
-        border: 1px solid rgba(56, 189, 248, 0.35);
-        padding: 0.3rem 0.75rem;
-        border-radius: 999px;
-        font-size: 0.78rem;
-        font-weight: 600;
-        font-family: monospace;
-    }
-
-    .surface-card {
-        background: var(--secondary-background-color);
-        border: 1px solid rgba(148, 163, 184, 0.22);
-        border-radius: 12px;
-        padding: 1.1rem 1.25rem;
-        margin-bottom: 0.9rem;
-    }
-    .scene-card {
-        background: var(--secondary-background-color);
-        border: 1px solid rgba(148, 163, 184, 0.25);
-        border-left: 4px solid #3b82f6;
-        border-radius: 10px;
-        padding: 1rem 1.2rem;
-        margin-bottom: 0.9rem;
-    }
-    .scene-meta {
-        font-size: 0.78rem;
-        font-weight: 600;
-        color: #3b82f6;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        margin-bottom: 0.35rem;
-    }
-    .source-badge {
-        display: inline-block;
-        padding: 0.15rem 0.55rem;
-        border-radius: 999px;
-        font-size: 0.72rem;
-        font-weight: 600;
-        background: rgba(59, 130, 246, 0.14);
-        color: #3b82f6;
-        margin-right: 0.4rem;
-    }
-
-    .stTabs [data-baseweb="tab-list"] {
-        gap: 0.5rem;
-        border-bottom: 1px solid rgba(148, 163, 184, 0.2);
-        padding-bottom: 0.25rem;
-    }
-    .stTabs [data-baseweb="tab"] {
-        border-radius: 8px;
-        padding: 0.55rem 1.1rem;
-        font-weight: 600;
-    }
-</style>
-"""
-st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
+st.markdown(
+    """
+    <style>
+        .block-container {
+            padding-top: 1.4rem;
+            padding-bottom: 2.5rem;
+            max-width: 1320px;
+        }
+        .note-banner {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+            padding: 1rem 1.4rem;
+            border-radius: 14px;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            color: #f8fafc;
+            margin-bottom: 1.1rem;
+            border: 1px solid rgba(148, 163, 184, 0.22);
+        }
+        .note-banner h1 {
+            margin: 0;
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #ffffff;
+        }
+        .note-banner p {
+            margin: 0.15rem 0 0 0;
+            font-size: 0.86rem;
+            color: #cbd5e1;
+        }
+        .model-badge {
+            background: rgba(56, 189, 248, 0.15);
+            color: #7dd3fc;
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            padding: 0.3rem 0.75rem;
+            border-radius: 999px;
+            font-size: 0.78rem;
+            font-weight: 600;
+            font-family: monospace;
+        }
+        .card-box {
+            background: var(--secondary-background-color);
+            border: 1px solid rgba(148, 163, 184, 0.24);
+            border-radius: 12px;
+            padding: 1rem 1.2rem;
+            margin-bottom: 0.85rem;
+        }
+        .scene-card {
+            background: var(--secondary-background-color);
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            border-left: 4px solid #3b82f6;
+            border-radius: 10px;
+            padding: 1rem 1.2rem;
+            margin-bottom: 0.85rem;
+        }
+        .scene-meta {
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: #3b82f6;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            margin-bottom: 0.4rem;
+        }
+        .type-pill {
+            display: inline-block;
+            padding: 0.12rem 0.55rem;
+            border-radius: 999px;
+            font-size: 0.72rem;
+            font-weight: 700;
+            background: rgba(59, 130, 246, 0.15);
+            color: #3b82f6;
+            margin-right: 0.4rem;
+        }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 
 # ==============================================================================
-# Session State Initialization
+# Session State
 # ==============================================================================
-def init_session_state() -> None:
+def init_state() -> None:
     defaults = {
-        "notebook_title": "Untitled Research Notebook",
+        "notebook_title": "Note AI Workspace",
         "sources": [],
         "messages": [],
         "guide_summary": "",
@@ -138,23 +134,34 @@ def init_session_state() -> None:
         "video_storyboard": None,
         "pending_prompt": None,
     }
-    for key, val in defaults.items():
-        if key not in st.session_state:
-            st.session_state[key] = val
+    for k, v in defaults.items():
+        if k not in st.session_state:
+            st.session_state[k] = v
 
 
-init_session_state()
+init_state()
 
 
 # ==============================================================================
-# Groq Client & LLM Helpers
+# Groq API Client & Helpers
 # ==============================================================================
-@st.cache_resource
-def get_groq_client():
+def get_api_key() -> str:
     try:
-        api_key = st.secrets.get("GROQ_API_KEY", "").strip()
+        for key_name in ("GROQ_API_KEY", "groq_api_key", "API_KEY"):
+            val = st.secrets.get(key_name, "")
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+        if "groq" in st.secrets and isinstance(st.secrets["groq"], dict):
+            val = st.secrets["groq"].get("api_key", "")
+            if isinstance(val, str) and val.strip():
+                return val.strip()
     except Exception:
-        api_key = ""
+        pass
+    return ""
+
+
+def get_groq_client():
+    api_key = get_api_key()
     if not api_key:
         return None
     return Groq(api_key=api_key)
@@ -164,7 +171,7 @@ def get_active_sources() -> list:
     return [s for s in st.session_state.sources if s.get("active", True)]
 
 
-def build_sources_context(sources: list, max_chars: int = MAX_CONTEXT_CHARS) -> str:
+def build_context(sources: list, max_chars: int = MAX_CONTEXT_CHARS) -> str:
     if not sources:
         return ""
     blocks = []
@@ -176,7 +183,7 @@ def build_sources_context(sources: list, max_chars: int = MAX_CONTEXT_CHARS) -> 
         if remaining <= 200:
             break
         if len(body) > remaining:
-            body = body[:remaining] + "\n...[truncated due to context limit]"
+            body = body[:remaining] + "\n...[truncated]"
         blocks.append(header + body)
         used += len(header) + len(body)
     return "\n".join(blocks)
@@ -190,15 +197,26 @@ def groq_complete(
 ) -> str:
     client = get_groq_client()
     if client is None:
-        raise RuntimeError("GROQ_API_KEY is missing from Streamlit secrets.")
-    resp = client.chat.completions.create(
-        model=MODEL_ID,
-        messages=messages,
-        temperature=temperature,
-        max_completion_tokens=max_tokens,
-        reasoning_effort=reasoning_effort,
-        stream=False,
-    )
+        raise RuntimeError(
+            "GROQ_API_KEY not found in Streamlit Secrets. Add GROQ_API_KEY in App Settings -> Secrets."
+        )
+    try:
+        resp = client.chat.completions.create(
+            model=MODEL_ID,
+            messages=messages,
+            temperature=temperature,
+            max_completion_tokens=max_tokens,
+            reasoning_effort=reasoning_effort,
+            stream=False,
+        )
+    except TypeError:
+        resp = client.chat.completions.create(
+            model=MODEL_ID,
+            messages=messages,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            stream=False,
+        )
     return resp.choices[0].message.content or ""
 
 
@@ -210,15 +228,26 @@ def groq_stream(
 ):
     client = get_groq_client()
     if client is None:
-        raise RuntimeError("GROQ_API_KEY is missing from Streamlit secrets.")
-    stream = client.chat.completions.create(
-        model=MODEL_ID,
-        messages=messages,
-        temperature=temperature,
-        max_completion_tokens=max_tokens,
-        reasoning_effort=reasoning_effort,
-        stream=True,
-    )
+        raise RuntimeError(
+            "GROQ_API_KEY not found in Streamlit Secrets. Add GROQ_API_KEY in App Settings -> Secrets."
+        )
+    try:
+        stream = client.chat.completions.create(
+            model=MODEL_ID,
+            messages=messages,
+            temperature=temperature,
+            max_completion_tokens=max_tokens,
+            reasoning_effort=reasoning_effort,
+            stream=True,
+        )
+    except TypeError:
+        stream = client.chat.completions.create(
+            model=MODEL_ID,
+            messages=messages,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            stream=True,
+        )
     for chunk in stream:
         delta = chunk.choices[0].delta.content
         if delta:
@@ -226,7 +255,7 @@ def groq_stream(
 
 
 # ==============================================================================
-# Multi-Source Ingestion Parsers (PDF, DOCX, TXT, Web URL, YouTube, Pasted Text)
+# Multi-Source Ingestion Functions
 # ==============================================================================
 def add_source(title: str, source_type: str, content: str) -> None:
     cleaned = re.sub(r"\n{3,}", "\n\n", content.strip())
@@ -249,9 +278,9 @@ def extract_pdf(file_bytes: bytes) -> str:
     reader = PdfReader(io.BytesIO(file_bytes))
     pages = []
     for i, page in enumerate(reader.pages, start=1):
-        text = page.extract_text() or ""
-        if text.strip():
-            pages.append(f"[Page {i}]\n{text.strip()}")
+        txt = page.extract_text() or ""
+        if txt.strip():
+            pages.append(f"[Page {i}]\n{txt.strip()}")
     return "\n\n".join(pages)
 
 
@@ -260,11 +289,11 @@ def extract_docx(file_bytes: bytes) -> str:
     parts = [p.text.strip() for p in doc.paragraphs if p.text.strip()]
     for table in doc.tables:
         for row in table.rows:
-            row_text = " | ".join(
-                cell.text.strip() for cell in row.cells if cell.text.strip()
+            row_txt = " | ".join(
+                c.text.strip() for c in row.cells if c.text.strip()
             )
-            if row_text:
-                parts.append(row_text)
+            if row_txt:
+                parts.append(row_txt)
     return "\n\n".join(parts)
 
 
@@ -290,12 +319,12 @@ def extract_web_url(url: str) -> tuple:
         ["script", "style", "noscript", "header", "footer", "nav", "aside"]
     ):
         tag.decompose()
-    lines = [line.strip() for line in soup.get_text(separator="\n").splitlines()]
-    text = "\n".join(line for line in lines if len(line) > 2)
+    lines = [ln.strip() for ln in soup.get_text(separator="\n").splitlines()]
+    text = "\n".join(ln for ln in lines if len(ln) > 2)
     return title, text
 
 
-def extract_youtube_video_id(url: str):
+def extract_youtube_id(url: str):
     parsed = urlparse(url.strip())
     host = (parsed.hostname or "").lower()
     if host in ("youtu.be", "www.youtu.be"):
@@ -312,24 +341,23 @@ def extract_youtube_video_id(url: str):
 
 
 def extract_youtube_transcript(url: str) -> tuple:
-    video_id = extract_youtube_video_id(url)
+    if not YT_AVAILABLE:
+        raise RuntimeError("youtube-transcript-api is not installed.")
+    video_id = extract_youtube_id(url)
     if not video_id:
-        raise ValueError("Invalid YouTube URL or video ID.")
-
+        raise ValueError("Invalid YouTube URL or 11-character video ID.")
     ytt_api = YouTubeTranscriptApi()
     if hasattr(ytt_api, "fetch"):
-        fetched = ytt_api.fetch(video_id)
-        segments = fetched.to_raw_data()
+        segments = ytt_api.fetch(video_id).to_raw_data()
     else:
         segments = YouTubeTranscriptApi.get_transcript(video_id)
-
     lines = []
     for seg in segments:
         ts = str(timedelta(seconds=int(seg.get("start", 0))))
-        text = seg.get("text", "").replace("\n", " ").strip()
-        if text:
-            lines.append(f"[{ts}] {text}")
-    return f"YouTube: {video_id}", "\n".join(lines)
+        txt = seg.get("text", "").replace("\n", " ").strip()
+        if txt:
+            lines.append(f"[{ts}] {txt}")
+    return f"YouTube ({video_id})", "\n".join(lines)
 
 
 def generate_tts_audio(script_text: str):
@@ -346,220 +374,227 @@ def generate_tts_audio(script_text: str):
     if not spoken:
         return None
     buf = io.BytesIO()
-    tts = gTTS(text=spoken, lang="en", slow=False)
-    tts.write_to_fp(buf)
+    gTTS(text=spoken, lang="en", slow=False).write_to_fp(buf)
     buf.seek(0)
     return buf.read()
 
 
+def load_sample_source() -> None:
+    sample_text = (
+        "Title: The Shift Toward Local & Hybrid AI Research Workflows\n\n"
+        "Modern knowledge workers increasingly rely on grounded AI notebooks to synthesize "
+        "PDFs, lecture slides, web articles, and video transcripts without losing track of "
+        "citations. Unlike open-ended chatbots that rely solely on pretraining memory, "
+        "source-grounded notebooks restrict answers to user-supplied materials and attach "
+        "inline source references to every claim.\n\n"
+        "Key benefits include faster literature review, automated study guides, two-host "
+        "audio briefings for passive listening, and structured video storyboards for "
+        "presentations. High-speed inference engines like Groq make multi-document synthesis "
+        "near-instantaneous, enabling interactive exploration across tens of thousands of words."
+    )
+    add_source("Sample Note — Grounded AI Workflows", "TEXT", sample_text)
+
+
 # ==============================================================================
-# Reusable Source Uploader UI (Used in both Sidebar and Sources Tab)
+# Reusable Source Uploader Component
 # ==============================================================================
-def render_source_uploader(prefix: str, compact: bool = False) -> None:
-    options = [
-        "📄 Files (PDF, DOCX, TXT)",
+def render_uploader(prefix: str, compact: bool = False) -> None:
+    modes = [
+        "📄 Upload PDF / DOCX / TXT",
         "🌐 Web URL",
-        "▶️ YouTube",
+        "▶️ YouTube Transcript",
         "📝 Paste Text",
     ]
     if compact:
-        src_mode = st.selectbox(
-            "Source Type",
-            options,
-            key=f"{prefix}_src_mode",
+        mode = st.selectbox(
+            "Choose source type",
+            modes,
+            key=f"{prefix}_mode",
             label_visibility="collapsed",
         )
     else:
-        src_mode = st.radio(
-            "Source Type",
-            options,
+        mode = st.radio(
+            "Choose source type",
+            modes,
             horizontal=True,
-            key=f"{prefix}_src_mode",
+            key=f"{prefix}_mode",
             label_visibility="collapsed",
         )
 
-    if src_mode == "📄 Files (PDF, DOCX, TXT)":
-        uploaded_files = st.file_uploader(
-            "Upload PDF, DOCX, TXT, or MD files",
+    if mode == "📄 Upload PDF / DOCX / TXT":
+        files = st.file_uploader(
+            "Drop PDF, DOCX, TXT, or MD files here",
             type=["pdf", "docx", "txt", "md"],
             accept_multiple_files=True,
-            key=f"{prefix}_file_uploader",
+            key=f"{prefix}_files",
         )
         if st.button(
-            "📥 Add Uploaded Files",
+            "📥 Add Files to Notebook",
             type="primary",
             use_container_width=True,
-            disabled=not uploaded_files,
-            key=f"{prefix}_btn_files",
+            key=f"{prefix}_add_files",
         ):
-            added = 0
-            for uf in uploaded_files:
-                try:
-                    raw_bytes = uf.read()
-                    ext = uf.name.lower().rsplit(".", 1)[-1]
-                    if ext == "pdf":
-                        text = extract_pdf(raw_bytes)
-                        stype = "PDF"
-                    elif ext == "docx":
-                        text = extract_docx(raw_bytes)
-                        stype = "DOCX"
-                    else:
-                        text = extract_txt(raw_bytes)
-                        stype = "TXT"
-                    add_source(uf.name, stype, text)
-                    added += 1
-                except Exception as e:
-                    st.error(f"Failed to parse `{uf.name}`: {e}")
-            if added:
-                st.toast(f"Added {added} file(s)!", icon="✅")
-                st.rerun()
-
-    elif src_mode == "🌐 Web URL":
-        web_url = st.text_input(
-            "Article or Webpage URL",
-            placeholder="https://example.com/article",
-            key=f"{prefix}_web_url",
-        )
-        if st.button(
-            "🌐 Fetch & Add URL",
-            type="primary",
-            use_container_width=True,
-            disabled=not web_url.strip(),
-            key=f"{prefix}_btn_web",
-        ):
-            with st.spinner("Scraping webpage text..."):
-                try:
-                    title, text = extract_web_url(web_url.strip())
-                    add_source(title, "WEB", text)
-                    st.toast(f"Added: {title}", icon="🌐")
+            if not files:
+                st.warning("Please select at least one file first.")
+            else:
+                added = 0
+                for uf in files:
+                    try:
+                        data = uf.read()
+                        ext = uf.name.lower().rsplit(".", 1)[-1]
+                        if ext == "pdf":
+                            text, stype = extract_pdf(data), "PDF"
+                        elif ext == "docx":
+                            text, stype = extract_docx(data), "DOCX"
+                        else:
+                            text, stype = extract_txt(data), "TXT"
+                        add_source(uf.name, stype, text)
+                        added += 1
+                    except Exception as e:
+                        st.error(f"Could not read `{uf.name}`: {e}")
+                if added:
+                    st.toast(f"Added {added} file(s)!", icon="✅")
                     st.rerun()
-                except Exception as e:
-                    st.error(f"Could not fetch URL: {e}")
 
-    elif src_mode == "▶️ YouTube":
+    elif mode == "🌐 Web URL":
+        url = st.text_input(
+            "Webpage URL",
+            placeholder="https://en.wikipedia.org/wiki/Artificial_intelligence",
+            key=f"{prefix}_url",
+        )
+        if st.button(
+            "🌐 Fetch & Add Webpage",
+            type="primary",
+            use_container_width=True,
+            key=f"{prefix}_add_url",
+        ):
+            if not url.strip():
+                st.warning("Enter a valid URL first.")
+            else:
+                with st.spinner("Fetching webpage..."):
+                    try:
+                        title, text = extract_web_url(url.strip())
+                        add_source(title, "WEB", text)
+                        st.toast(f"Added: {title}", icon="🌐")
+                        st.rerun()
+                    except Exception as e:
+                        st.error(f"Failed to fetch URL: {e}")
+
+    elif mode == "▶️ YouTube Transcript":
         yt_url = st.text_input(
-            "YouTube Video URL or ID",
+            "YouTube URL or Video ID",
             placeholder="https://www.youtube.com/watch?v=...",
-            key=f"{prefix}_yt_url",
+            key=f"{prefix}_yt",
         )
         if st.button(
-            "▶️ Fetch Transcript",
+            "▶️ Fetch YouTube Transcript",
             type="primary",
             use_container_width=True,
-            disabled=not yt_url.strip(),
-            key=f"{prefix}_btn_yt",
+            key=f"{prefix}_add_yt",
         ):
-            with st.spinner("Fetching YouTube transcript..."):
-                try:
-                    title, text = extract_youtube_transcript(yt_url.strip())
-                    add_source(title, "YOUTUBE", text)
-                    st.toast(f"Added: {title}", icon="▶️")
-                    st.rerun()
-                except Exception as e:
-                    st.error(
-                        f"Could not fetch transcript (ensure captions are enabled): {e}"
-                    )
+            if not yt_url.strip():
+                st.warning("Enter a YouTube link or video ID first.")
+            else:
+                with st.spinner("Fetching transcript..."):
+                    try:
+                        title, text = extract_youtube_transcript(yt_url.strip())
+                        add_source(title, "YOUTUBE", text)
+                        st.toast(f"Added: {title}", icon="▶️")
+                        st.rerun()
+                    except Exception as e:
+                        st.error(f"Transcript unavailable: {e}")
 
-    elif src_mode == "📝 Paste Text":
-        paste_title = st.text_input(
-            "Note Title",
-            placeholder="Meeting Notes / Excerpt",
-            key=f"{prefix}_paste_title",
+    elif mode == "📝 Paste Text":
+        p_title = st.text_input(
+            "Title",
+            placeholder="Lecture Notes / Article Excerpt",
+            key=f"{prefix}_ptitle",
         )
-        paste_body = st.text_area(
-            "Paste your text here",
-            height=140 if compact else 220,
-            placeholder="Paste articles, notes, or transcripts...",
-            key=f"{prefix}_paste_body",
+        p_body = st.text_area(
+            "Content",
+            height=130 if compact else 200,
+            placeholder="Paste any text here...",
+            key=f"{prefix}_pbody",
         )
         if st.button(
             "📝 Add Pasted Text",
             type="primary",
             use_container_width=True,
-            disabled=not paste_body.strip(),
-            key=f"{prefix}_btn_paste",
+            key=f"{prefix}_add_paste",
         ):
-            try:
-                add_source(paste_title or "Pasted Note", "TEXT", paste_body)
-                st.toast("Added text source!", icon="📝")
-                st.rerun()
-            except Exception as e:
-                st.error(str(e))
+            if not p_body.strip():
+                st.warning("Paste some text first.")
+            else:
+                try:
+                    add_source(p_title or "Pasted Note", "TEXT", p_body)
+                    st.toast("Added text note!", icon="📝")
+                    st.rerun()
+                except Exception as e:
+                    st.error(str(e))
 
 
 # ==============================================================================
-# Sidebar (Always-accessible Add Sources + Model Controls)
+# Sidebar
 # ==============================================================================
 with st.sidebar:
-    st.markdown("### 📓 Note AI")
-    st.caption("NotebookLM-style workspace powered by Groq")
-
+    st.markdown("## 📓 Note AI")
     st.session_state.notebook_title = st.text_input(
         "Notebook Title",
         value=st.session_state.notebook_title,
         label_visibility="collapsed",
-        placeholder="Name your notebook...",
     )
 
     client_ready = get_groq_client() is not None
     if client_ready:
-        st.success(f"Connected: `{MODEL_ID}`", icon="✅")
+        st.success(f"Groq Connected (`{MODEL_ID}`)", icon="✅")
     else:
-        st.error("Missing `GROQ_API_KEY` in Streamlit Secrets", icon="🔑")
+        st.error("Missing `GROQ_API_KEY` in Secrets", icon="🔑")
 
     st.divider()
+    st.markdown("### ➕ Quick Add Source")
+    render_uploader(prefix="sb", compact=True)
 
-    # Quick Add Sources right in the sidebar
-    with st.expander(
-        "➕ Add Sources (PDF, DOCX, URL, YouTube)",
-        expanded=(len(st.session_state.sources) == 0),
-    ):
-        render_source_uploader(prefix="sb", compact=True)
+    if len(st.session_state.sources) == 0:
+        if st.button("✨ Load Sample Source", use_container_width=True):
+            load_sample_source()
+            st.rerun()
 
     st.divider()
-
     active_sources = get_active_sources()
     total_words = sum(s["words"] for s in active_sources)
-    est_tokens = int(total_words * 1.33)
-
-    col_m1, col_m2 = st.columns(2)
-    col_m1.metric(
-        "Active Sources", f"{len(active_sources)}/{len(st.session_state.sources)}"
-    )
-    col_m2.metric("Est. Tokens", f"{est_tokens:,}")
+    m1, m2 = st.columns(2)
+    m1.metric("Sources", f"{len(active_sources)}/{len(st.session_state.sources)}")
+    m2.metric("Words", f"{total_words:,}")
 
     st.divider()
-    st.markdown("**Model Settings**")
     reasoning_effort = st.select_slider(
         "Reasoning Effort",
         options=["low", "medium", "high"],
         value="medium",
-        help="Controls depth of reasoning for openai/gpt-oss-20b.",
     )
     temperature = st.slider("Temperature", 0.0, 1.0, 0.35, 0.05)
 
-    st.divider()
-    c_btn1, c_btn2 = st.columns(2)
-    if c_btn1.button("Clear Chat", use_container_width=True):
+    b1, b2 = st.columns(2)
+    if b1.button("Clear Chat", use_container_width=True):
         st.session_state.messages = []
         st.rerun()
-    if c_btn2.button("Reset All", use_container_width=True):
+    if b2.button("Reset All", use_container_width=True):
         for k in list(st.session_state.keys()):
             del st.session_state[k]
         st.rerun()
 
 
 # ==============================================================================
-# Top Header
+# Header Banner
 # ==============================================================================
 st.markdown(
     f"""
-    <div class="note-header">
+    <div class="note-banner">
         <div>
             <h1>📓 {st.session_state.notebook_title}</h1>
-            <p>Grounded Q&A • Studio Synthesis • Multi-Source Library • Video Script & Storyboard</p>
+            <p>Multi-Source Research • Grounded Chat • Audio & Study Studio • Video Script & Storyboard</p>
         </div>
-        <div class="model-pill">{MODEL_ID}</div>
+        <div class="model-badge">{MODEL_ID}</div>
     </div>
     """,
     unsafe_allow_html=True,
@@ -567,50 +602,4 @@ st.markdown(
 
 if not client_ready:
     st.warning(
-        "**Setup Required:** Add your Groq API key to `.streamlit/secrets.toml` "
-        "(or Streamlit Community Cloud → *App Settings → Secrets*):\n\n"
-        '```toml\nGROQ_API_KEY = "gsk_your_api_key_here"\n```'
-    )
-
-# ==============================================================================
-# Main Navigation Tabs
-# ==============================================================================
-tab_chat, tab_studio, tab_sources, tab_video = st.tabs(
-    [
-        "💬 Chat & Guide",
-        "🎙️ Studio",
-        f"📚 Sources ({len(st.session_state.sources)})",
-        "🎬 Video Overview Script & Storyboard",
-    ]
-)
-
-# ==============================================================================
-# TAB 1: CHAT & GUIDE
-# ==============================================================================
-with tab_chat:
-    active_sources = get_active_sources()
-
-    with st.expander(
-        "🧭 Notebook Guide — Executive Summary & Suggested Questions", expanded=True
-    ):
-        if not active_sources:
-            st.info(
-                "👈 Upload a **PDF, DOCX, TXT, Web URL, YouTube link, or pasted text** using the **➕ Add Sources** panel in the left sidebar (or in the **📚 Sources** tab) to get started."
-            )
-        else:
-            col_g1, col_g2 = st.columns([4, 1])
-            with col_g1:
-                st.caption(
-                    f"Grounded across **{len(active_sources)}** active source(s) ({total_words:,} words)."
-                )
-            with col_g2:
-                gen_guide = st.button(
-                    "✨ Refresh Guide",
-                    use_container_width=True,
-                    disabled=not client_ready,
-                )
-
-            if gen_guide:
-                with st.spinner("Synthesizing Notebook Guide..."):
-                    ctx = build_sources_context(active_sources)
- 
+        'Add `GROQ_API_KEY = "gsk_..."
