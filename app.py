@@ -175,9 +175,7 @@ def build_context(sources, max_chars=MAX_CONTEXT_CHARS):
     blocks = []
     used = 0
     for idx, src in enumerate(sources, start=1):
-        header = (
-            f"\n--- [Source {idx}: {src['title']} ({src['type']})] ---\n"
-        )
+        header = f"\n--- [Source {idx}: {src['title']} ({src['type']})] ---\n"
         body = src["content"].strip()
         remaining = max_chars - used - len(header)
         if remaining <= 200:
@@ -189,17 +187,10 @@ def build_context(sources, max_chars=MAX_CONTEXT_CHARS):
     return "\n".join(blocks)
 
 
-def groq_complete(
-    messages,
-    temperature=0.4,
-    max_tokens=4096,
-    reasoning_effort="medium",
-):
+def groq_complete(messages, temperature=0.4, max_tokens=4096, reasoning_effort="medium"):
     client = get_groq_client()
     if client is None:
-        raise RuntimeError(
-            "GROQ_API_KEY is missing from Streamlit Secrets."
-        )
+        raise RuntimeError("GROQ_API_KEY is missing from Streamlit Secrets.")
     try:
         resp = client.chat.completions.create(
             model=MODEL_ID,
@@ -220,17 +211,10 @@ def groq_complete(
     return resp.choices[0].message.content or ""
 
 
-def groq_stream(
-    messages,
-    temperature=0.4,
-    max_tokens=4096,
-    reasoning_effort="medium",
-):
+def groq_stream(messages, temperature=0.4, max_tokens=4096, reasoning_effort="medium"):
     client = get_groq_client()
     if client is None:
-        raise RuntimeError(
-            "GROQ_API_KEY is missing from Streamlit Secrets."
-        )
+        raise RuntimeError("GROQ_API_KEY is missing from Streamlit Secrets.")
     try:
         stream = client.chat.completions.create(
             model=MODEL_ID,
@@ -289,9 +273,7 @@ def extract_docx(file_bytes):
     parts = [p.text.strip() for p in doc.paragraphs if p.text.strip()]
     for table in doc.tables:
         for row in table.rows:
-            row_txt = " | ".join(
-                c.text.strip() for c in row.cells if c.text.strip()
-            )
+            row_txt = " | ".join(c.text.strip() for c in row.cells if c.text.strip())
             if row_txt:
                 parts.append(row_txt)
     return "\n\n".join(parts)
@@ -315,16 +297,10 @@ def extract_web_url(url):
     resp = requests.get(url, headers=headers, timeout=15)
     resp.raise_for_status()
     soup = BeautifulSoup(resp.text, "html.parser")
-    if soup.title and soup.title.string:
-        title = soup.title.string.strip()
-    else:
-        title = url
-    tags = ["script", "style", "noscript", "header", "footer", "nav", "aside"]
-    for tag in soup(tags):
+    title = soup.title.string.strip() if soup.title and soup.title.string else url
+    for tag in soup(["script", "style", "noscript", "header", "footer", "nav", "aside"]):
         tag.decompose()
-    lines = [
-        ln.strip() for ln in soup.get_text(separator="\n").splitlines()
-    ]
+    lines = [ln.strip() for ln in soup.get_text(separator="\n").splitlines()]
     text = "\n".join(ln for ln in lines if len(ln) > 2)
     return title, text
 
@@ -410,20 +386,9 @@ def render_uploader(prefix, compact=False):
         "📝 Paste Text",
     ]
     if compact:
-        mode = st.selectbox(
-            "Choose source type",
-            modes,
-            key=f"{prefix}_mode",
-            label_visibility="collapsed",
-        )
+        mode = st.selectbox("Source Type", modes, key=f"{prefix}_mode", label_visibility="collapsed")
     else:
-        mode = st.radio(
-            "Choose source type",
-            modes,
-            horizontal=True,
-            key=f"{prefix}_mode",
-            label_visibility="collapsed",
-        )
+        mode = st.radio("Source Type", modes, horizontal=True, key=f"{prefix}_mode", label_visibility="collapsed")
 
     if mode == "📄 Upload PDF / DOCX / TXT":
         files = st.file_uploader(
@@ -432,12 +397,7 @@ def render_uploader(prefix, compact=False):
             accept_multiple_files=True,
             key=f"{prefix}_files",
         )
-        if st.button(
-            "📥 Add Files to Notebook",
-            type="primary",
-            use_container_width=True,
-            key=f"{prefix}_add_files",
-        ):
+        if st.button("📥 Add Files to Notebook", type="primary", use_container_width=True, key=f"{prefix}_add_files"):
             if not files:
                 st.warning("Select at least one file first.")
             else:
@@ -461,17 +421,8 @@ def render_uploader(prefix, compact=False):
                     st.rerun()
 
     elif mode == "🌐 Web URL":
-        url = st.text_input(
-            "Webpage URL",
-            placeholder="https://example.com/article",
-            key=f"{prefix}_url",
-        )
-        if st.button(
-            "🌐 Fetch & Add Webpage",
-            type="primary",
-            use_container_width=True,
-            key=f"{prefix}_add_url",
-        ):
+        url = st.text_input("Webpage URL", placeholder="https://example.com/article", key=f"{prefix}_url")
+        if st.button("🌐 Fetch & Add Webpage", type="primary", use_container_width=True, key=f"{prefix}_add_url"):
             if not url.strip():
                 st.warning("Enter a valid URL first.")
             else:
@@ -485,17 +436,8 @@ def render_uploader(prefix, compact=False):
                         st.error(f"Failed to fetch URL: {e}")
 
     elif mode == "▶️ YouTube Transcript":
-        yt_url = st.text_input(
-            "YouTube URL or Video ID",
-            placeholder="https://www.youtube.com/watch?v=...",
-            key=f"{prefix}_yt",
-        )
-        if st.button(
-            "▶️ Fetch YouTube Transcript",
-            type="primary",
-            use_container_width=True,
-            key=f"{prefix}_add_yt",
-        ):
+        yt_url = st.text_input("YouTube URL or Video ID", placeholder="https://www.youtube.com/watch?v=...", key=f"{prefix}_yt")
+        if st.button("▶️ Fetch YouTube Transcript", type="primary", use_container_width=True, key=f"{prefix}_add_yt"):
             if not yt_url.strip():
                 st.warning("Enter a YouTube link or video ID first.")
             else:
@@ -509,23 +451,9 @@ def render_uploader(prefix, compact=False):
                         st.error(f"Transcript unavailable: {e}")
 
     elif mode == "📝 Paste Text":
-        p_title = st.text_input(
-            "Title",
-            placeholder="Lecture Notes / Article Excerpt",
-            key=f"{prefix}_ptitle",
-        )
-        p_body = st.text_area(
-            "Content",
-            height=130 if compact else 200,
-            placeholder="Paste any text here...",
-            key=f"{prefix}_pbody",
-        )
-        if st.button(
-            "📝 Add Pasted Text",
-            type="primary",
-            use_container_width=True,
-            key=f"{prefix}_add_paste",
-        ):
+        p_title = st.text_input("Title", placeholder="Lecture Notes / Excerpt", key=f"{prefix}_ptitle")
+        p_body = st.text_area("Content", height=130 if compact else 200, placeholder="Paste any text here...", key=f"{prefix}_pbody")
+        if st.button("📝 Add Pasted Text", type="primary", use_container_width=True, key=f"{prefix}_add_paste"):
             if not p_body.strip():
                 st.warning("Paste some text first.")
             else:
@@ -567,18 +495,11 @@ with st.sidebar:
     active_sources = get_active_sources()
     total_words = sum(s["words"] for s in active_sources)
     m1, m2 = st.columns(2)
-    m1.metric(
-        "Sources",
-        f"{len(active_sources)}/{len(st.session_state.sources)}",
-    )
+    m1.metric("Sources", f"{len(active_sources)}/{len(st.session_state.sources)}")
     m2.metric("Words", f"{total_words:,}")
 
     st.divider()
-    reasoning_effort = st.select_slider(
-        "Reasoning Effort",
-        options=["low", "medium", "high"],
-        value="medium",
-    )
+    reasoning_effort = st.select_slider("Reasoning Effort", options=["low", "medium", "high"], value="medium")
     temperature = st.slider("Temperature", 0.0, 1.0, 0.35, 0.05)
 
     b1, b2 = st.columns(2)
@@ -605,10 +526,7 @@ banner_html = (
 st.markdown(banner_html, unsafe_allow_html=True)
 
 if not client_ready:
-    st.warning(
-        "Add GROQ_API_KEY in Streamlit Community Cloud -> "
-        "Settings -> Secrets (or local .streamlit/secrets.toml)."
-    )
+    st.warning("Add GROQ_API_KEY in Streamlit Community Cloud -> Settings -> Secrets (or local .streamlit/secrets.toml).")
 
 # ==============================================================================
 # 4 Interactive Tabs
@@ -632,9 +550,470 @@ with tab_chat:
         with st.container(border=True):
             c_info, c_demo = st.columns([3, 1])
             c_info.markdown(
-                "**No sources loaded yet.** Add PDFs, DOCX, TXT, Web URLs, "
-                "YouTube links, or pasted notes in the **Sources** tab or "
-                "sidebar — or click **Load Sample Source** to test now."
+                "**No sources loaded yet.** Add PDFs, DOCX, TXT, Web URLs, YouTube links, "
+                "or pasted notes in the **Sources** tab or sidebar — or click **Load Sample Source**."
             )
-            if c_demo.button(
-               
+            if c_demo.button("✨ Load Sample Source", key="chat_demo", use_container_width=True):
+                load_sample_source()
+                st.rerun()
+
+    with st.expander("🧭 Notebook Guide — Summary & Suggested Questions", expanded=True):
+        col_g1, col_g2 = st.columns([4, 1])
+        col_g1.caption(f"Active sources: **{len(active_sources)}** ({total_words:,} words)")
+        if col_g2.button("✨ Generate Guide", use_container_width=True):
+            if not active_sources:
+                st.warning("Add at least one source first.")
+            elif not client_ready:
+                st.error("Add GROQ_API_KEY in Streamlit Secrets first.")
+            else:
+                with st.spinner("Synthesizing Notebook Guide..."):
+                    ctx = build_context(active_sources)
+                    prompt = (
+                        "You are Note AI. Based ONLY on the sources below, return a valid JSON object with two keys:\n"
+                        '1. "summary": 4-5 sentence executive summary with [Source N] citations.\n'
+                        '2. "questions": array of 4 follow-up questions.\n'
+                        "Return ONLY valid JSON without markdown fences.\n\n"
+                        f"SOURCES:\n{ctx}"
+                    )
+                    raw = ""
+                    try:
+                        raw = groq_complete(
+                            [{"role": "user", "content": prompt}],
+                            temperature=0.3,
+                            max_tokens=1024,
+                            reasoning_effort="low",
+                        )
+                        cleaned = re.sub(r"^```(?:json)?|```$", "", raw.strip(), flags=re.MULTILINE).strip()
+                        parsed = json.loads(cleaned)
+                        st.session_state.guide_summary = parsed.get("summary", raw)
+                        st.session_state.suggested_questions = parsed.get("questions", [])[:4]
+                    except Exception as e:
+                        st.session_state.guide_summary = raw or f"Error: {e}"
+                        st.session_state.suggested_questions = []
+
+        if st.session_state.guide_summary:
+            st.markdown(st.session_state.guide_summary)
+
+        if st.session_state.suggested_questions:
+            st.markdown("**Suggested Questions:**")
+            q_cols = st.columns(2)
+            for idx, q in enumerate(st.session_state.suggested_questions):
+                if q_cols[idx % 2].button(f"💡 {q}", key=f"sug_q_{idx}", use_container_width=True):
+                    st.session_state.pending_prompt = q
+                    st.rerun()
+
+    st.markdown("---")
+
+    for idx, msg in enumerate(st.session_state.messages):
+        with st.chat_message(msg["role"]):
+            st.markdown(msg["content"])
+            if msg["role"] == "assistant":
+                if st.button("📌 Save to Studio", key=f"save_msg_{idx}"):
+                    now_hm = datetime.now().strftime("%H:%M")
+                    now_full = datetime.now().strftime("%Y-%m-%d %H:%M")
+                    st.session_state.studio_artifacts.insert(
+                        0,
+                        {
+                            "id": str(uuid.uuid4())[:8],
+                            "kind": "Saved Note",
+                            "title": f"Chat Note ({now_hm})",
+                            "content": msg["content"],
+                            "created_at": now_full,
+                            "audio_bytes": None,
+                        },
+                    )
+                    st.toast("Saved to Studio!", icon="📌")
+
+    user_input = st.chat_input("Ask a question about your sources...")
+
+    if st.session_state.pending_prompt:
+        user_input = st.session_state.pending_prompt
+        st.session_state.pending_prompt = None
+
+    if user_input:
+        if not active_sources:
+            st.warning("Add at least one source first (Sidebar or Sources tab).")
+        elif not client_ready:
+            st.error("GROQ_API_KEY is missing from Streamlit Secrets.")
+        else:
+            st.session_state.messages.append({"role": "user", "content": user_input})
+            with st.chat_message("user"):
+                st.markdown(user_input)
+
+            with st.chat_message("assistant"):
+                ctx = build_context(active_sources)
+                sys_prompt = (
+                    "You are Note AI, a research assistant like NotebookLM.\n"
+                    "1. Answer strictly using the provided SOURCES.\n"
+                    "2. Cite facts inline using [Source 1], [Source 2], etc.\n"
+                    "3. If missing from sources, clearly state what is missing.\n\n"
+                    f"SOURCES:\n{ctx}"
+                )
+                history = [{"role": "system", "content": sys_prompt}]
+                for m in st.session_state.messages[-8:]:
+                    history.append({"role": m["role"], "content": m["content"]})
+
+                try:
+                    response_text = st.write_stream(
+                        groq_stream(
+                            history,
+                            temperature=temperature,
+                            max_tokens=4096,
+                            reasoning_effort=reasoning_effort,
+                        )
+                    )
+                    st.session_state.messages.append({"role": "assistant", "content": response_text})
+                except Exception as e:
+                    st.error(f"Groq API error: {e}")
+
+
+# ==============================================================================
+# TAB 2: STUDIO
+# ==============================================================================
+with tab_studio:
+    active_sources = get_active_sources()
+    col_left, col_right = st.columns([1.15, 1.35], gap="large")
+
+    with col_left:
+        st.subheader("🎧 Audio Overview (Deep Dive)")
+        st.caption("Generate a two-host podcast script and optional MP3 audio.")
+
+        podcast_focus = st.text_input("Custom Focus (optional)", placeholder="e.g., Focus on practical takeaways")
+        podcast_length = st.selectbox("Podcast Length", ["Short (~2 min)", "Standard (~4 min)", "Deep Dive (~7 min)"], index=1)
+        include_tts = st.checkbox("Generate playable MP3 audio (gTTS)", value=GTTS_AVAILABLE, disabled=not GTTS_AVAILABLE)
+
+        if st.button("🎙️ Generate Audio Overview", type="primary", use_container_width=True):
+            if not active_sources:
+                st.warning("Add at least one source first.")
+            elif not client_ready:
+                st.error("GROQ_API_KEY is missing from Streamlit Secrets.")
+            else:
+                with st.spinner("Creating two-host Deep Dive podcast..."):
+                    ctx = build_context(active_sources)
+                    focus_text = podcast_focus or "Key insights, surprises, and practical takeaways."
+                    prompt = (
+                        f"Write an engaging two-host podcast script ({podcast_length}) between **Alex** and **Jordan** "
+                        "discussing the sources below.\n"
+                        f"Focus: {focus_text}\n"
+                        "Use clear speaker labels (**Alex:**, **Jordan:**) and stay strictly grounded in the sources.\n\n"
+                        f"SOURCES:\n{ctx}"
+                    )
+                    try:
+                        script = groq_complete(
+                            [{"role": "user", "content": prompt}],
+                            temperature=0.6,
+                            max_tokens=4096,
+                            reasoning_effort=reasoning_effort,
+                        )
+                        audio_bytes = generate_tts_audio(script) if include_tts else None
+                        now_full = datetime.now().strftime("%Y-%m-%d %H:%M")
+                        st.session_state.studio_artifacts.insert(
+                            0,
+                            {
+                                "id": str(uuid.uuid4())[:8],
+                                "kind": "Audio Overview",
+                                "title": f"Deep Dive Podcast - {st.session_state.notebook_title}",
+                                "content": script,
+                                "created_at": now_full,
+                                "audio_bytes": audio_bytes,
+                            },
+                        )
+                        st.success("Audio Overview created!")
+                    except Exception as e:
+                        st.error(f"Error: {e}")
+
+        st.divider()
+        st.subheader("⚡ One-Click Studio Guides")
+        STUDIO_PROMPTS = {
+            "📚 Study Guide": (
+                "Create a Study Guide grounded in the sources: 1) Core Concepts & Glossary, "
+                "2) 10 Quiz Questions, 3) Answer Key with [Source N] citations, 4) 3 Essay Prompts."
+            ),
+            "📄 Briefing Doc": (
+                "Write an executive Briefing Document: 1) Executive Summary, 2) Key Themes & Evidence "
+                "with [Source N] citations, 3) Notable Data/Quotes, 4) Actionable Takeaways."
+            ),
+            "❓ FAQ": (
+                "Create an FAQ with 8-12 key questions and concise, cited answers grounded in the sources."
+            ),
+            "⏳ Timeline": (
+                "Extract a chronological Timeline of events, dates, or stages from the sources "
+                "as a Markdown table plus key entities."
+            ),
+            "🧠 Concept Map": (
+                "Create a hierarchical Mind Map in nested Markdown bullets mapping the main thesis, "
+                "branches, and relationships."
+            ),
+        }
+
+        btn_cols = st.columns(2)
+        for idx, (label, instruction) in enumerate(STUDIO_PROMPTS.items()):
+            if btn_cols[idx % 2].button(label, use_container_width=True):
+                if not active_sources:
+                    st.warning("Add at least one source first.")
+                elif not client_ready:
+                    st.error("GROQ_API_KEY is missing from Streamlit Secrets.")
+                else:
+                    with st.spinner(f"Generating {label}..."):
+                        ctx = build_context(active_sources)
+                        try:
+                            out = groq_complete(
+                                [{"role": "user", "content": f"{instruction}\n\nSOURCES:\n{ctx}"}],
+                                temperature=0.35,
+                                max_tokens=4096,
+                                reasoning_effort=reasoning_effort,
+                            )
+                            now_full = datetime.now().strftime("%Y-%m-%d %H:%M")
+                            st.session_state.studio_artifacts.insert(
+                                0,
+                                {
+                                    "id": str(uuid.uuid4())[:8],
+                                    "kind": label,
+                                    "title": f"{label} - {st.session_state.notebook_title}",
+                                    "content": out,
+                                    "created_at": now_full,
+                                    "audio_bytes": None,
+                                },
+                            )
+                            st.toast(f"{label} ready!", icon="✨")
+                        except Exception as e:
+                            st.error(f"Error: {e}")
+
+    with col_right:
+        art_count = len(st.session_state.studio_artifacts)
+        st.subheader(f"🗂️ Studio Output ({art_count})")
+        if art_count == 0:
+            st.markdown(
+                '<div class="card-box"><strong>Studio Output Area</strong><br>'
+                "Click any generator on the left to build an Audio Overview, Study Guide, "
+                "Briefing Doc, FAQ, Timeline, or Concept Map.</div>",
+                unsafe_allow_html=True,
+            )
+        else:
+            for i, art in enumerate(st.session_state.studio_artifacts):
+                with st.expander(f"{art['title']} · {art['created_at']}", expanded=(i == 0)):
+                    if art.get("audio_bytes"):
+                        st.audio(art["audio_bytes"], format="audio/mp3")
+                        st.download_button(
+                            "⬇️ Download MP3",
+                            data=art["audio_bytes"],
+                            file_name=f"note_ai_audio_{art['id']}.mp3",
+                            mime="audio/mpeg",
+                            key=f"dl_mp3_{art['id']}",
+                        )
+                    st.markdown(art["content"])
+                    c1, c2 = st.columns([2, 1])
+                    safe_name = re.sub(r"[^a-z0-9_]+", "_", art["kind"].lower()).strip("_")
+                    c1.download_button(
+                        "⬇️ Download Markdown",
+                        data=art["content"],
+                        file_name=f"{safe_name}_{art['id']}.md",
+                        mime="text/markdown",
+                        key=f"dl_md_{art['id']}",
+                        use_container_width=True,
+                    )
+                    if c2.button("🗑️ Delete", key=f"del_art_{art['id']}", use_container_width=True):
+                        st.session_state.studio_artifacts.pop(i)
+                        st.rerun()
+
+
+# ==============================================================================
+# TAB 3: SOURCES
+# ==============================================================================
+with tab_sources:
+    col_add, col_lib = st.columns([1.05, 1.35], gap="large")
+
+    with col_add:
+        st.subheader("➕ Add Sources")
+        render_uploader(prefix="tab", compact=False)
+
+    with col_lib:
+        src_count = len(st.session_state.sources)
+        st.subheader(f"📚 Source Library ({src_count})")
+        if src_count == 0:
+            st.markdown(
+                '<div class="card-box"><strong>No sources added yet.</strong><br>'
+                "Upload PDFs, Word docs, text files, web links, YouTube transcripts, "
+                "or pasted notes on the left.</div>",
+                unsafe_allow_html=True,
+            )
+            if st.button("✨ Load Sample Source", key="src_demo"):
+                load_sample_source()
+                st.rerun()
+        else:
+            b_all, b_none = st.columns(2)
+            if b_all.button("Select All", use_container_width=True):
+                for s in st.session_state.sources:
+                    s["active"] = True
+                st.rerun()
+            if b_none.button("Deselect All", use_container_width=True):
+                for s in st.session_state.sources:
+                    s["active"] = False
+                st.rerun()
+
+            for i, src in enumerate(st.session_state.sources):
+                with st.container(border=True):
+                    c1, c2, c3 = st.columns([0.1, 0.75, 0.15])
+                    st.session_state.sources[i]["active"] = c1.checkbox(
+                        "Active",
+                        value=src["active"],
+                        key=f"chk_src_{src['id']}",
+                        label_visibility="collapsed",
+                    )
+                    meta_html = (
+                        f"<span class='type-pill'>{src['type']}</span> "
+                        f"**Source {i + 1}: {src['title']}**<br>"
+                        "<span style='font-size:0.8rem; opacity:0.75;'>"
+                        f"{src['words']:,} words · Added {src['added_at']}</span>"
+                    )
+                    c2.markdown(meta_html, unsafe_allow_html=True)
+                    if c3.button("🗑️", key=f"del_src_{src['id']}", help="Delete source"):
+                        st.session_state.sources.pop(i)
+                        st.rerun()
+
+                    with st.expander("Preview extracted text"):
+                        suffix = "..." if len(src["content"]) > 4000 else ""
+                        st.text(src["content"][:4000] + suffix)
+
+
+# ==============================================================================
+# TAB 4: VIDEO OVERVIEW SCRIPT & STORYBOARD
+# ==============================================================================
+with tab_video:
+    active_sources = get_active_sources()
+    st.subheader("🎬 Video Overview Script & Storyboard")
+    st.caption("Turn your sources into a narrated script and visual storyboard.")
+
+    vc1, vc2, vc3 = st.columns(3)
+    video_style = vc1.selectbox(
+        "Video Style",
+        [
+            "Explainer / Educational",
+            "YouTube Deep-Dive Essay",
+            "Executive Pitch / Briefing",
+            "Documentary Mini-Feature",
+            "Short-Form Reel / TikTok",
+        ],
+    )
+    video_duration = vc2.selectbox(
+        "Target Duration",
+        ["60 seconds (5 scenes)", "2-3 minutes (8 scenes)", "5 minutes (12 scenes)"],
+        index=1,
+    )
+    target_audience = vc3.text_input("Target Audience", value="Curious professionals & learners")
+    video_angle = st.text_input("Creative Direction / Hook (optional)", placeholder="e.g., Open with a bold hook")
+
+    if st.button("🎬 Generate Script & Storyboard", type="primary", use_container_width=True):
+        if not active_sources:
+            st.warning("Add at least one source first.")
+        elif not client_ready:
+            st.error("GROQ_API_KEY is missing from Streamlit Secrets.")
+        else:
+            with st.spinner("Writing script and storyboard scenes..."):
+                ctx = build_context(active_sources)
+                angle_text = video_angle or "Engaging, clear, and visually dynamic."
+                prompt = (
+                    "You are a senior video producer. Based strictly on the SOURCES below, "
+                    "create a Video Script & Storyboard.\n"
+                    f"- Style: {video_style}\n"
+                    f"- Duration: {video_duration}\n"
+                    f"- Audience: {target_audience}\n"
+                    f"- Creative Direction: {angle_text}\n\n"
+                    "Return ONLY a valid JSON object (no markdown fences) with keys: "
+                    "video_title, logline, thumbnail_concept, music_mood, and scenes "
+                    "(list of objects with scene_number, timestamp, title, visual_direction, "
+                    "ai_image_prompt, on_screen_text, voiceover).\n\n"
+                    f"SOURCES:\n{ctx}"
+                )
+                raw = ""
+                try:
+                    raw = groq_complete(
+                        [{"role": "user", "content": prompt}],
+                        temperature=0.5,
+                        max_tokens=6000,
+                        reasoning_effort=reasoning_effort,
+                    )
+                    cleaned = re.sub(r"^```(?:json)?|```$", "", raw.strip(), flags=re.MULTILINE).strip()
+                    st.session_state.video_storyboard = json.loads(cleaned)
+                    st.success("Storyboard generated!")
+                except json.JSONDecodeError:
+                    st.session_state.video_storyboard = {"raw_markdown": raw}
+                except Exception as e:
+                    st.error(f"Error: {e}")
+
+    sb = st.session_state.video_storyboard
+    if sb:
+        st.divider()
+        if "raw_markdown" in sb:
+            st.markdown(sb["raw_markdown"])
+        else:
+            v_title = sb.get("video_title", "Video Overview")
+            v_log = sb.get("logline", "")
+            v_thumb = sb.get("thumbnail_concept", "")
+            v_music = sb.get("music_mood", "")
+
+            summary_html = (
+                '<div class="card-box">'
+                f'<h3 style="margin-top:0;">🎥 {v_title}</h3>'
+                f"<p><strong>Logline:</strong> {v_log}</p>"
+                f"<p><strong>🖼️ Thumbnail:</strong> {v_thumb}</p>"
+                f'<p style="margin-bottom:0;"><strong>🎵 Soundtrack:</strong> {v_music}</p>'
+                "</div>"
+            )
+            st.markdown(summary_html, unsafe_allow_html=True)
+
+            scenes = sb.get("scenes", [])
+            view_mode = st.radio("View Mode", ["🎞️ Storyboard Cards", "📜 Full Teleprompter Script"], horizontal=True)
+
+            md_lines = [
+                f"# {v_title}",
+                f"**Logline:** {v_log}",
+                f"**Thumbnail:** {v_thumb}",
+                f"**Music Mood:** {v_music}\n",
+            ]
+            for sc in scenes:
+                md_lines.extend(
+                    [
+                        f"## Scene {sc.get('scene_number', '')}: {sc.get('title', '')} ({sc.get('timestamp', '')})",
+                        f"- **Visual Direction:** {sc.get('visual_direction', '')}",
+                        f"- **AI Visual Prompt:** `{sc.get('ai_image_prompt', '')}`",
+                        f"- **On-Screen Text:** {sc.get('on_screen_text', '')}",
+                        f"- **Voiceover:** {sc.get('voiceover', '')}\n",
+                    ]
+                )
+            md_export = "\n".join(md_lines)
+
+            dl1, dl2 = st.columns(2)
+            dl1.download_button(
+                "⬇️ Download Storyboard (Markdown)",
+                data=md_export,
+                file_name="note_ai_storyboard.md",
+                mime="text/markdown",
+                use_container_width=True,
+            )
+            dl2.download_button(
+                "⬇️ Download Production Data (JSON)",
+                data=json.dumps(sb, indent=2),
+                file_name="note_ai_storyboard.json",
+                mime="application/json",
+                use_container_width=True,
+            )
+
+            if view_mode == "🎞️ Storyboard Cards":
+                for sc in scenes:
+                    scene_html = (
+                        '<div class="scene-card">'
+                        f'<div class="scene-meta">Scene {sc.get("scene_number", "")} · {sc.get("timestamp", "")} · {sc.get("title", "")}</div>'
+                        f"<p><strong>🎙️ Voiceover:</strong> {sc.get('voiceover', '')}</p>"
+                        f"<p><strong>🎥 Visual:</strong> {sc.get('visual_direction', '')}</p>"
+                        f"<p><strong>🔤 On-Screen Text:</strong> <code>{sc.get('on_screen_text', '')}</code></p>"
+                        f'<p style="margin-bottom:0;"><strong>🎨 AI Prompt:</strong> <em>{sc.get("ai_image_prompt", "")}</em></p>'
+                        "</div>"
+                    )
+                    st.markdown(scene_html, unsafe_allow_html=True)
+            else:
+                parts = [
+                    f"**[{sc.get('timestamp', '')} - {sc.get('title', '')}]**\n\n{sc.get('voiceover', '')}"
+                    for sc in scenes
+                ]
+                st.markdown("\n\n".join(parts))
