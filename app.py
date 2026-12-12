@@ -35,14 +35,12 @@ st.set_page_config(
 
 CUSTOM_CSS = """
 <style>
-    /* Global layout & typography */
     .block-container {
         padding-top: 1.5rem;
         padding-bottom: 2.5rem;
         max-width: 1320px;
     }
 
-    /* Header banner */
     .note-header {
         display: flex;
         align-items: center;
@@ -77,7 +75,6 @@ CUSTOM_CSS = """
         font-family: monospace;
     }
 
-    /* Cards */
     .surface-card {
         background: var(--secondary-background-color);
         border: 1px solid rgba(148, 163, 184, 0.22);
@@ -112,7 +109,6 @@ CUSTOM_CSS = """
         margin-right: 0.4rem;
     }
 
-    /* Tabs */
     .stTabs [data-baseweb="tab-list"] {
         gap: 0.5rem;
         border-bottom: 1px solid rgba(148, 163, 184, 0.2);
@@ -134,12 +130,12 @@ st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
 def init_session_state() -> None:
     defaults = {
         "notebook_title": "Untitled Research Notebook",
-        "sources": [],  # list of dicts: id, title, type, content, words, active, added_at
-        "messages": [],  # list of dicts: role, content
+        "sources": [],
+        "messages": [],
         "guide_summary": "",
         "suggested_questions": [],
-        "studio_artifacts": [],  # list of dicts: id, kind, title, content, created_at, audio_bytes
-        "video_storyboard": None,  # dict or raw markdown string
+        "studio_artifacts": [],
+        "video_storyboard": None,
         "pending_prompt": None,
     }
     for key, val in defaults.items():
@@ -154,18 +150,21 @@ init_session_state()
 # Groq Client & LLM Helpers
 # ==============================================================================
 @st.cache_resource
-def get_groq_client() -> Groq | None:
-    api_key = st.secrets.get("GROQ_API_KEY", "").strip()
+def get_groq_client():
+    try:
+        api_key = st.secrets.get("GROQ_API_KEY", "").strip()
+    except Exception:
+        api_key = ""
     if not api_key:
         return None
     return Groq(api_key=api_key)
 
 
-def get_active_sources() -> list[dict]:
+def get_active_sources() -> list:
     return [s for s in st.session_state.sources if s.get("active", True)]
 
 
-def build_sources_context(sources: list[dict], max_chars: int = MAX_CONTEXT_CHARS) -> str:
+def build_sources_context(sources: list, max_chars: int = MAX_CONTEXT_CHARS) -> str:
     if not sources:
         return ""
     blocks = []
@@ -184,7 +183,7 @@ def build_sources_context(sources: list[dict], max_chars: int = MAX_CONTEXT_CHAR
 
 
 def groq_complete(
-    messages: list[dict],
+    messages: list,
     temperature: float = 0.4,
     max_tokens: int = 4096,
     reasoning_effort: str = "medium",
@@ -204,7 +203,7 @@ def groq_complete(
 
 
 def groq_stream(
-    messages: list[dict],
+    messages: list,
     temperature: float = 0.4,
     max_tokens: int = 4096,
     reasoning_effort: str = "medium",
@@ -261,7 +260,9 @@ def extract_docx(file_bytes: bytes) -> str:
     parts = [p.text.strip() for p in doc.paragraphs if p.text.strip()]
     for table in doc.tables:
         for row in table.rows:
-            row_text = " | ".join(cell.text.strip() for cell in row.cells if cell.text.strip())
+            row_text = " | ".join(
+                cell.text.strip() for cell in row.cells if cell.text.strip()
+            )
             if row_text:
                 parts.append(row_text)
     return "\n\n".join(parts)
@@ -274,7 +275,7 @@ def extract_txt(file_bytes: bytes) -> str:
         return file_bytes.decode("latin-1", errors="ignore")
 
 
-def extract_web_url(url: str) -> tuple[str, str]:
+def extract_web_url(url: str) -> tuple:
     headers = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -285,14 +286,16 @@ def extract_web_url(url: str) -> tuple[str, str]:
     resp.raise_for_status()
     soup = BeautifulSoup(resp.text, "html.parser")
     title = soup.title.string.strip() if soup.title and soup.title.string else url
-    for tag in soup(["script", "style", "noscript", "header", "footer", "nav", "aside"]):
+    for tag in soup(
+        ["script", "style", "noscript", "header", "footer", "nav", "aside"]
+    ):
         tag.decompose()
     lines = [line.strip() for line in soup.get_text(separator="\n").splitlines()]
     text = "\n".join(line for line in lines if len(line) > 2)
     return title, text
 
 
-def extract_youtube_video_id(url: str) -> str | None:
+def extract_youtube_video_id(url: str):
     parsed = urlparse(url.strip())
     host = (parsed.hostname or "").lower()
     if host in ("youtu.be", "www.youtu.be"):
@@ -303,18 +306,16 @@ def extract_youtube_video_id(url: str) -> str | None:
         parts = [p for p in parsed.path.split("/") if p]
         if len(parts) >= 2 and parts[0] in ("embed", "shorts", "live", "v"):
             return parts[1]
-    # Allow raw 11-char video ID
     if re.fullmatch(r"[A-Za-z0-9_-]{11}", url.strip()):
         return url.strip()
     return None
 
 
-def extract_youtube_transcript(url: str) -> tuple[str, str]:
+def extract_youtube_transcript(url: str) -> tuple:
     video_id = extract_youtube_video_id(url)
     if not video_id:
         raise ValueError("Invalid YouTube URL or video ID.")
 
-    # Compatible with youtube-transcript-api >= 1.0 (instance.fetch) and legacy versions
     ytt_api = YouTubeTranscriptApi()
     if hasattr(ytt_api, "fetch"):
         fetched = ytt_api.fetch(video_id)
@@ -331,10 +332,9 @@ def extract_youtube_transcript(url: str) -> tuple[str, str]:
     return f"YouTube: {video_id}", "\n".join(lines)
 
 
-def generate_tts_audio(script_text: str) -> bytes | None:
+def generate_tts_audio(script_text: str):
     if not GTTS_AVAILABLE:
         return None
-    # Strip stage directions & markdown for smoother spoken audio
     clean_lines = []
     for line in script_text.splitlines():
         line = re.sub(r"^\*\*?[A-Za-z0-9 _-]+:\*\*?\s*", "", line.strip())
@@ -368,20 +368,20 @@ with st.sidebar:
 
     st.divider()
 
-    # API Key Status
     client_ready = get_groq_client() is not None
     if client_ready:
         st.success(f"Connected: `{MODEL_ID}`", icon="✅")
     else:
-        st.error("Missing `GROQ_API_KEY` in `.streamlit/secrets.toml`", icon="🔑")
+        st.error("Missing `GROQ_API_KEY` in Streamlit Secrets", icon="🔑")
 
-    # Source Metrics
     active_sources = get_active_sources()
     total_words = sum(s["words"] for s in active_sources)
     est_tokens = int(total_words * 1.33)
 
     col_m1, col_m2 = st.columns(2)
-    col_m1.metric("Active Sources", f"{len(active_sources)}/{len(st.session_state.sources)}")
+    col_m1.metric(
+        "Active Sources", f"{len(active_sources)}/{len(st.session_state.sources)}"
+    )
     col_m2.metric("Est. Tokens", f"{est_tokens:,}")
 
     st.divider()
@@ -425,7 +425,7 @@ if not client_ready:
     st.warning(
         "**Setup Required:** Add your Groq API key to `.streamlit/secrets.toml` "
         "(or Streamlit Community Cloud → *App Settings → Secrets*):\n\n"
-        "```toml\nGROQ_API_KEY = \"gsk_your_api_key_here\"\n```"
+        '```toml\nGROQ_API_KEY = "gsk_your_api_key_here"\n```'
     )
 
 # ==============================================================================
@@ -446,16 +446,25 @@ tab_chat, tab_studio, tab_sources, tab_video = st.tabs(
 with tab_chat:
     active_sources = get_active_sources()
 
-    # Notebook Guide Panel
-    with st.expander("🧭 Notebook Guide — Executive Summary & Suggested Questions", expanded=True):
+    with st.expander(
+        "🧭 Notebook Guide — Executive Summary & Suggested Questions", expanded=True
+    ):
         if not active_sources:
-            st.info("Add at least one source in the **📚 Sources** tab to generate a Notebook Guide and chat with your knowledge base.")
+            st.info(
+                "Add at least one source in the **📚 Sources** tab to generate a Notebook Guide and chat with your knowledge base."
+            )
         else:
             col_g1, col_g2 = st.columns([4, 1])
             with col_g1:
-                st.caption(f"Grounded across **{len(active_sources)}** active source(s) ({total_words:,} words).")
+                st.caption(
+                    f"Grounded across **{len(active_sources)}** active source(s) ({total_words:,} words)."
+                )
             with col_g2:
-                gen_guide = st.button("✨ Refresh Guide", use_container_width=True, disabled=not client_ready)
+                gen_guide = st.button(
+                    "✨ Refresh Guide",
+                    use_container_width=True,
+                    disabled=not client_ready,
+                )
 
             if gen_guide:
                 with st.spinner("Synthesizing Notebook Guide..."):
@@ -467,6 +476,7 @@ with tab_chat:
                         "Return ONLY valid JSON without markdown code fences.\n\n"
                         f"SOURCES:\n{ctx}"
                     )
+                    raw = ""
                     try:
                         raw = groq_complete(
                             [{"role": "user", "content": prompt}],
@@ -474,12 +484,18 @@ with tab_chat:
                             max_tokens=1024,
                             reasoning_effort="low",
                         )
-                        cleaned_json = re.sub(r"^```(?:json)?|```$", "", raw.strip(), flags=re.MULTILINE).strip()
+                        cleaned_json = re.sub(
+                            r"^```(?:json)?|```$", "", raw.strip(), flags=re.MULTILINE
+                        ).strip()
                         parsed = json.loads(cleaned_json)
                         st.session_state.guide_summary = parsed.get("summary", raw)
-                        st.session_state.suggested_questions = parsed.get("questions", [])[:4]
+                        st.session_state.suggested_questions = parsed.get(
+                            "questions", []
+                        )[:4]
                     except Exception:
-                        st.session_state.guide_summary = raw if "raw" in locals() else "Could not generate summary."
+                        st.session_state.guide_summary = (
+                            raw if raw else "Could not generate summary."
+                        )
                         st.session_state.suggested_questions = []
 
             if st.session_state.guide_summary:
@@ -489,13 +505,14 @@ with tab_chat:
                 st.markdown("**Suggested Questions:**")
                 q_cols = st.columns(2)
                 for idx, q in enumerate(st.session_state.suggested_questions):
-                    if q_cols[idx % 2].button(f"💡 {q}", key=f"sug_q_{idx}", use_container_width=True):
+                    if q_cols[idx % 2].button(
+                        f"💡 {q}", key=f"sug_q_{idx}", use_container_width=True
+                    ):
                         st.session_state.pending_prompt = q
                         st.rerun()
 
     st.markdown("---")
 
-    # Chat History Display
     for idx, msg in enumerate(st.session_state.messages):
         with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
@@ -514,7 +531,6 @@ with tab_chat:
                     )
                     st.toast("Saved response to Studio!", icon="📌")
 
-    # Chat Input Handling
     user_input = st.chat_input(
         "Ask anything about your active sources...",
         disabled=not (client_ready and active_sources),
@@ -540,7 +556,6 @@ with tab_chat:
                 "4. Format answers clearly with bullet points, bold key terms, or tables when helpful.\n\n"
                 f"SOURCES:\n{ctx}"
             )
-            # Keep recent conversation history
             history = [{"role": "system", "content": system_prompt}]
             for m in st.session_state.messages[-8:]:
                 history.append({"role": m["role"], "content": m["content"]})
@@ -554,4 +569,12 @@ with tab_chat:
                         reasoning_effort=reasoning_effort,
                     )
                 )
-                st.session_state.messages.append({"role": "assistant", 
+                st.session_state.messages.append(
+                    {"role": "assistant", "content": response_text}
+                )
+            except Exception as e:
+                st.error(f"Groq API error: {e}")
+
+
+# ==============================================================================
+# TAB 2: STUDIO
